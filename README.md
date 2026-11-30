@@ -24,23 +24,6 @@ Screenshots from the local storefront, which displays the FreshCart brand, with 
 
 **Stack** · React, Vite, React Router, Axios, Node.js, Express, MongoDB, Mongoose, bcryptjs, JWT, GitHub Actions.
 
-## High-level design
-
-```mermaid
-flowchart LR
-    Shopper[Shopper] --> Web[React and Vite storefront]
-    Admin[Administrator] --> Web
-    Web -->|HTTPS REST requests and bearer tokens| API[Express API]
-    API --> Accounts[Account routes]
-    API --> Catalog[Catalog routes]
-    API --> Orders[Order and fulfillment routes]
-    Accounts --> Data[(MongoDB replica set)]
-    Catalog --> Data
-    Orders --> Data
-```
-
-The React app renders both the storefront and admin screens. Express verifies JWTs on protected routes and checks the administrator role for catalog mutations and fulfillment. MongoDB stores users, products, and orders. Checkout and cancellation use replica-set transactions to keep orders and inventory in sync. The local setup uses HTTP. Deployments should use HTTPS.
-
 ## Low-level design
 
 ### How checkout works
@@ -195,3 +178,37 @@ Set `MONGO_INTEGRATION_URI` to a **disposable test replica-set database** before
 **Project scope** · Checkout currently supports Cash on Delivery. Online payments and a public production deployment are outside the verified scope.
 
 **Neema Sree** · [GitHub profile](https://github.com/Neemasree)
+
+## High-level design
+
+FreshMart has three layers. The React app serves shoppers and administrators through the same frontend. Express handles pricing and authorization, and MongoDB persists users, products, and orders.
+
+```mermaid
+flowchart TB
+    Shopper["Shopper"] --> Storefront
+    Admin["Administrator"] --> Dashboard
+
+    subgraph Browser["Presentation layer · React and Vite"]
+        direction LR
+        Storefront["Storefront and cart"]
+        Dashboard["Admin dashboard"]
+    end
+
+    subgraph Server["Application layer · Node.js and Express"]
+        direction TB
+        API["REST API · validates requests and checks access"]
+        API --> Accounts["Accounts and JWT authentication"]
+        API --> Catalog["Product catalog and inventory"]
+        API --> Orders["Checkout, orders, and fulfillment"]
+    end
+
+    subgraph Storage["Data layer"]
+        Database[("MongoDB replica set · users, products, and orders")]
+    end
+
+    Storefront -->|"Public catalog and authenticated checkout"| API
+    Dashboard -->|"REST requests with an admin bearer token"| API
+    Accounts -->|"Mongoose"| Database
+    Catalog -->|"Mongoose"| Database
+    Orders -->|"Transactions for checkout and cancellation"| Database
+```
