@@ -21,6 +21,7 @@ const Checkout = () => {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [reviewing, setReviewing] = useState(false);
 
   const handleChange = (e) => {
     setFormData({
@@ -72,6 +73,10 @@ const Checkout = () => {
     e.preventDefault();
     
     if (!validateForm()) return;
+    if (!reviewing) {
+      setReviewing(true);
+      return;
+    }
 
     setLoading(true);
     setSubmitError('');
@@ -100,7 +105,6 @@ const Checkout = () => {
       clearCart();
       navigate('/orders', { state: { orderSuccess: true } });
     } catch (error) {
-      console.error('Error creating order:', error);
       setSubmitError(error?.response?.data?.message || error?.message || 'Failed to place order. Please try again.');
     } finally {
       setLoading(false);
@@ -136,14 +140,14 @@ const Checkout = () => {
       <div className="container">
         <div className="page-header">
           <h1 className="page-title">Checkout</h1>
-          <p>Complete your order</p>
+          <p aria-live="polite">{reviewing ? 'Step 2 of 2 · Review and place order' : 'Step 1 of 2 · Delivery details'}</p>
         </div>
 
         <div className="checkout-content">
           <div className="checkout-form">
             <form id="checkout-form" onSubmit={handleSubmit}>
               {submitError && <div className="error-text" role="alert">{submitError}</div>}
-              <div className="form-section">
+              {!reviewing && <div className="form-section">
                 <h3>Delivery Information</h3>
                 
                 <div className="form-row">
@@ -227,9 +231,17 @@ const Checkout = () => {
                     {errors.pincode && <span className="error-text">{errors.pincode}</span>}
                   </div>
                 </div>
-              </div>
+              </div>}
 
-              <div className="form-section">
+              {reviewing && <div className="form-section">
+                <h3>Delivery details</h3>
+                <p>{formData.fullName}</p>
+                <p>{formData.address}, {formData.city} {formData.pincode}</p>
+                <p>{formData.email} · {formData.phone}</p>
+                <button type="button" className="btn btn-outline" disabled={loading} onClick={() => {
+                  setSubmitError('');
+                  setReviewing(false);
+                }}>Edit delivery details</button>
                 <h3>Payment Method</h3>
                 <div className="payment-options">
                   <label className="payment-option">
@@ -251,7 +263,7 @@ const Checkout = () => {
                     Online card and UPI payments are not connected yet. Cash on Delivery is currently the only available payment method.
                   </p>
                 </div>
-              </div>
+              </div>}
             </form>
           </div>
 
@@ -312,7 +324,7 @@ const Checkout = () => {
                     Placing Order...
                   </>
                 ) : (
-                  'Place Order'
+                  reviewing ? 'Place Order' : 'Review Order'
                 )}
               </button>
             </div>

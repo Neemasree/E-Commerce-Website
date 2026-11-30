@@ -11,7 +11,7 @@ Freshmart is a full-stack grocery shopping application built with React, Vite, N
 - Product catalog with name/category/description search, category filtering, and sorting.
 - Product details and stock information.
 - Cart with quantity controls and persistent client-side state.
-- Checkout form with address, email, phone, pincode, and payment-method validation.
+- Two-step checkout with validated delivery details followed by order review and Cash on Delivery confirmation.
 - Customer order history, order progress timeline, pending-order cancellation, and reorder flow.
 
 ### Accounts and administration
