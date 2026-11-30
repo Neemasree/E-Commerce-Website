@@ -1,300 +1,118 @@
-# 🛒 Freshmart — MERN Grocery E-Commerce Platform
+# FreshMart
 
-Freshmart is a full-stack grocery shopping application built with React, Vite, Node.js, Express, and MongoDB. The app includes a searchable product catalog, shopping cart, checkout flow, customer order history, and protected admin screens.
+**A full-stack grocery storefront with two-step checkout, inventory tracking, and an admin dashboard.**
 
-> **Project status:** Portfolio/learning project. Cash on Delivery is the only enabled payment method. Card and UPI processing are not implemented.
+FreshMart is a MERN portfolio project. Shop a searchable catalog, review delivery details before placing a Cash on Delivery order, and follow the order through fulfillment. Administrators can manage products and move orders from pending to delivered.
 
-## Features
+[Try it locally](#run-locally) · [Explore the checkout design](#how-checkout-works) · [See the test coverage](#verification)
 
-### Shopping experience
-- Responsive homepage with promotional banners and featured categories.
-- Product catalog with name/category/description search, category filtering, and sorting.
-- Product details and stock information.
-- Cart with quantity controls and persistent client-side state.
-- Two-step checkout with validated delivery details followed by order review and Cash on Delivery confirmation.
-- Customer order history, order progress timeline, pending-order cancellation, and reorder flow.
+## Storefront preview
 
-### Accounts and administration
-- Registration and login with bcrypt password hashing and JWT authentication.
-- Role-aware admin pages.
-- Admin order listing with guarded fulfillment status transitions.
-- Product create, update, and delete endpoints guarded by JWT authentication and an admin-role check.
+| Desktop catalog | Mobile catalog |
+| :---: | :---: |
+| <img src="docs/screenshots/catalog-desktop.jpg" alt="FreshMart catalog showing search, categories and grocery product cards on desktop" width="680"> | <img src="docs/screenshots/catalog-mobile.jpg" alt="FreshMart catalog showing the same shopping controls at a phone width" width="235"> |
 
-### Stack
-| Layer | Technology |
+Screenshots from the local storefront, which displays the FreshCart brand, with the sample grocery catalog.
+
+## What you can do
+
+| Shopper | Administrator |
 | --- | --- |
-| Frontend | React, Vite, React Router, Axios, CSS |
-| Backend | Node.js, Express |
-| Database | MongoDB, Mongoose |
-| Authentication | JSON Web Tokens, bcryptjs |
-| Tooling | npm, ESLint |
+| Search, filter, and sort products, then open a product’s details and check stock. | Create, edit, and delete products and manage their prices and stock. |
+| Add items to a persistent cart and complete delivery details and order review. | View customer orders and advance them through confirmation, shipping, and delivery. |
+| View order history, track status, cancel a pending order, or add past items back to the cart. | Sign in through the same account flow and access role-protected admin screens. |
 
-## Architecture
+**Stack** · React, Vite, React Router, Axios, Node.js, Express, MongoDB, Mongoose, bcryptjs, JWT, GitHub Actions.
 
-```mermaid
-flowchart LR
-    Customer[Customer / Admin] --> UI[React + Vite Frontend]
-    UI -->|Axios + Bearer token| API[Express REST API]
-    API --> Auth[JWT Authentication / Role Checks]
-    API --> DB[(MongoDB via Mongoose)]
-    DB --> API
-    API --> UI
-```
-
-### Checkout sequence
+## How checkout works
 
 ```mermaid
 sequenceDiagram
-    actor Customer
-    participant UI as React Storefront
+    actor Shopper
+    participant UI as React storefront
     participant API as Express API
-    participant DB as MongoDB Replica Set
-    Customer->>UI: Submit cart and delivery address
-    UI->>API: POST /api/orders with JWT
-    API->>API: Validate address, items, and payment method
-    API->>DB: Read current product prices and stock
-    DB-->>API: Current catalog records
-    API->>API: Calculate item totals and delivery fee
-    API->>DB: Start transaction
-    API->>DB: Atomically decrement stock
-    API->>DB: Create order with price/address snapshots
-    API->>DB: Commit transaction
-    DB-->>API: Created order
-    API-->>UI: 201 Created
-    UI-->>Customer: Confirmation and order history
+    participant DB as MongoDB replica set
+    Shopper->>UI: Enter delivery details and review order
+    Shopper->>UI: Place Cash on Delivery order
+    UI->>API: POST /api/orders with bearer token
+    API->>DB: Read current prices and stock
+    API->>API: Calculate subtotal, delivery fee, and total
+    API->>DB: In one transaction, decrement stock and save the order
+    API-->>UI: Return the order confirmation
 ```
 
-### Order lifecycle
+- **Pricing and stock.** The API calculates the final total from current catalog prices. Its stock update checks availability before decrementing quantities. A failed inventory update or order write rolls back the transaction. Cancelling a pending order restores inventory in a transaction.
+- **Order history.** Each order stores delivery details and a snapshot of item names, prices, and images so historical orders remain readable after catalog edits.
+- **Authentication.** Express hashes passwords with bcrypt at cost 12 and issues 12-hour JWTs. React stores the token in browser storage and Axios attaches it as a bearer token. Express verifies the signature and checks roles on admin routes. Customer order queries and cancellations are scoped to the signed-in user's ID. Logout clears the browser session. [Auth routes](backend/server.js) · [Authorization middleware](backend/middleware/auth.js) · [Order routes](backend/routes/orderRoutes.js)
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending
-    Pending --> Confirmed: Admin confirms
-    Confirmed --> Shipped: Admin ships
-    Shipped --> Delivered: Admin delivers
-    Pending --> Cancelled: Customer cancels
-    Cancelled --> [*]
-    Delivered --> [*]
-```
+## Run locally
 
+You need **Node.js 22**, **npm**, and a **MongoDB replica set** for checkout and cancellation. A local single-node replica set or an Atlas connection works.
 
-### Data model
-
-```mermaid
-erDiagram
-    USER ||--o{ ORDER : places
-    ORDER ||--|{ ORDER_ITEM : contains
-    PRODUCT o|--o{ ORDER_ITEM : references
-    USER {
-        ObjectId id PK
-        string name
-        string email UK
-        string password_hash
-        string role
-    }
-    PRODUCT {
-        ObjectId id PK
-        string name
-        string category
-        number price
-        number offer_price
-        number stock
-        string image
-    }
-    ORDER {
-        ObjectId id PK
-        ObjectId user FK
-        number total
-        string payment_method
-        string status
-        object address_snapshot
-    }
-    ORDER_ITEM {
-        ObjectId product FK
-        string name_snapshot
-        number unit_price_snapshot
-        number quantity
-        string image_snapshot
-    }
-```
-
-## Repository layout
-
-```text
-E-Commerce-Website/
-├── frontend/             # React + Vite application
-│   └── .env.example      # Frontend API URL template
-├── backend/
-│   ├── middleware/       # Authentication and admin authorization
-│   ├── models/           # Mongoose models
-│   ├── routes/           # API routes
-│   ├── .env.example      # Safe local environment template
-│   └── server.js         # Express app and API endpoints
-├── .github/workflows/ci.yml
-├── render.yaml          # Render API + frontend deployment blueprint
-├── .gitignore
-└── README.md
-```
-
-## Prerequisites
-
-- Node.js 22 (pinned in `.nvmrc` and used by CI)
-- npm
-- MongoDB locally or a MongoDB connection string
-
-## Local setup
-
-Run the following commands from the repository root unless a step says otherwise.
-
-### 1. Clone and install
-
-```bash
+```powershell
 git clone https://github.com/Neemasree/E-Commerce-Website.git
 cd E-Commerce-Website
-npm --prefix backend install
-npm --prefix frontend install
+npm ci --prefix backend
+npm ci --prefix frontend
+Copy-Item backend/.env.example backend/.env
 ```
 
-### 2. Configure backend environment
+Set `MONGO_URI` in `backend/.env` to your replica-set connection string. Set `JWT_SECRET` to a random value of at least 32 characters. This command prints a value you can paste into that file:
 
-Create `backend/.env` based on `backend/.env.example`:
-
-```dotenv
-MONGO_URI=mongodb://127.0.0.1:27017/grocery_db
-JWT_SECRET=replace_with_a_random_secret_at_least_32_characters_long
-PORT=5000
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-
-# Optional; only needed when creating/resetting an admin account
-ADMIN_NAME=Store Admin
-ADMIN_EMAIL=
-ADMIN_PASSWORD=
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Use a unique, randomly generated secret for your own machine and a different secret in production. Never commit `.env` or real credentials. If a real secret was ever committed, rotate it even after removing the file from the current branch.
+### VS Code terminal 1 · API
 
-### 3. Provision an administrator (optional)
+Run from the repository root. The seed command adds the sample catalog so you can start shopping immediately.
 
-There are no hard-coded default admin or demo credentials. To create or reset an admin account, fill in `ADMIN_NAME`, `ADMIN_EMAIL`, and a unique `ADMIN_PASSWORD` of at least 12 characters in the ignored `backend/.env` file, then run:
-
-```bash
-npm --prefix backend run create-admin
+```powershell
+npm run seed --prefix backend
+npm start --prefix backend
 ```
 
-This command creates or resets only the explicitly configured email. Never commit `backend/.env`. If an older local database was created by a previous version, review any legacy seeded accounts and rotate or remove them before exposing that database.
+### VS Code terminal 2 · Storefront
 
-### 4. Seed the sample catalog (optional)
-
-The server no longer creates demo products or default accounts on startup. To add or refresh the sample grocery catalog without deleting other products:
-
-```bash
-npm --prefix backend run seed
+```powershell
+npm run dev --prefix frontend
 ```
 
-### 5. Start the backend
+Open [the storefront](http://localhost:5173) and [check API health](http://localhost:5000/health). The frontend defaults to `http://localhost:5000/api`. To use another API URL, copy [the frontend environment template](frontend/.env.example) to `frontend/.env.local` and set `VITE_API_BASE_URL`.
 
-```bash
-npm --prefix backend run dev
+For an admin walkthrough, set `ADMIN_NAME`, `ADMIN_EMAIL`, and a unique `ADMIN_PASSWORD` of at least 12 characters in `backend/.env`. From the repository root, run `npm run create-admin --prefix backend` and then sign in with that account. Keep your `.env` file private.
+
+### A quick demo
+
+1. Filter the catalog by category, open a product, and add it to your cart.
+2. Sign up, enter delivery details, and review the order. Go back to edit the address, then return to the review step and place the order.
+3. Open **Orders** to see its status. Cancel a pending order to try restocking, or use an admin account to move a different order from pending to confirmed, shipped, and delivered.
+
+## Verification
+
+- **20 backend tests passed**, including a real MongoDB replica-set integration test covering authentication, product CRUD, checkout, stock changes, order ownership, cancellation, and fulfillment. CI also passed frontend lint and the production build. [GitHub Actions run](https://github.com/Neemasree/E-Commerce-Website/actions/runs/46351335652)
+- **Local Edge checks** covered the customer purchase flow and admin sign-in. The home page, catalog, product details, cart, sign-in, and both checkout steps were checked at widths from 320 to 1440 pixels.
+
+```powershell
+npm test --prefix backend
+npm run lint --prefix frontend
+npm run build --prefix frontend
 ```
 
-The API defaults to `http://localhost:5000`. The backend allows browser origins listed in `CORS_ORIGINS`; set this to your frontend's exact origin in deployment. Set frontend `VITE_API_BASE_URL` to the backend API origin ending in `/api` (for example, `https://your-backend.example/api`). The `/health` endpoint reports whether MongoDB is connected.
+Set `MONGO_INTEGRATION_URI` to a **disposable test replica-set database** before running the backend tests to include MongoDB integration coverage. CI provisions its own MongoDB instance.
 
-### 6. Start the frontend
+## Repository guide
 
-Copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_BASE_URL` to the backend API URL. Then, in a second terminal opened at the repository root:
+| Path | What to look for |
+| --- | --- |
+| [`frontend/src`](frontend/src) | React storefront, admin screens, cart and auth state, and the Axios API client |
+| [`backend/server.js`](backend/server.js) | Express setup, account routes, admin fulfillment, and the health endpoint |
+| [`backend/routes`](backend/routes) | Product catalog and customer order endpoints |
+| [`backend/tests`](backend/tests) | Unit, API, and replica-set integration tests |
+| [`render.yaml`](render.yaml) | Optional Render deployment blueprint |
 
-```bash
-npm --prefix frontend run dev
-```
+[Feature inventory](FEATURES.md) · [Manual testing checklist](TESTING_CHECKLIST.md) · [Deployment and setup notes](FINAL_SETUP.md)
 
-Vite normally serves the frontend at `http://localhost:5173`.
+**Project scope** · Checkout currently supports Cash on Delivery. Online payments and a public production deployment are outside the verified scope.
 
-## Engineering decisions worth discussing
-
-- **Server-authoritative pricing:** checkout ignores client-supplied prices and reads current prices from MongoDB.
-- **Transactional inventory:** order creation decrements stock and writes the order in one MongoDB transaction; cancellation restores stock in a transaction.
-- **Ownership enforcement:** customers can only read/cancel their own orders; admin actions are protected by backend JWT role checks.
-- **Historical order display:** each line item keeps a name, price, and image snapshot so order history remains readable if a catalog product is later edited or removed.
-- **Safe operational defaults:** demo account seeding and the arbitrary URL image proxy are removed; catalog seeding and admin provisioning are explicit commands.
-
-## API overview
-
-| Method | Endpoint | Purpose | Access |
-| --- | --- | --- | --- |
-| POST | `/api/auth/register` | Register a customer | Public |
-| POST | `/api/auth/login` | Log in | Public |
-| GET | `/health` | Readiness check | Public |
-| GET | `/api/products` | List/search/filter/sort products | Public |
-| GET | `/api/products/:id` | Fetch product details | Public |
-| POST | `/api/products` | Create a product | Admin token |
-| PUT | `/api/products/:id` | Update a product | Admin token |
-| DELETE | `/api/products/:id` | Delete a product | Admin token |
-| POST | `/api/orders` | Place an order | Authenticated customer |
-| GET | `/api/orders` | View own orders | Authenticated customer |
-| PUT | `/api/orders/:id/cancel` | Cancel own pending order and restore stock | Authenticated customer |
-| GET | `/api/admin/orders` | View all orders | Admin token |
-| PATCH | `/api/admin/orders/:id/status` | Advance pending → confirmed → shipped → delivered | Admin token |
-
-All protected requests should send `Authorization: Bearer <token>`.
-
-## Scripts
-
-Run scripts from the relevant folder. Backend and frontend dependencies are managed separately.
-
-**Backend**
-- `npm start` — start the server.
-- `npm run dev` — start with nodemon.
-- `npm run seed` — insert or update the sample catalog by product name without deleting other products. It is optional and must be run explicitly.
-- `npm run create-admin` — create or reset the admin account configured in environment variables.
-
-**Frontend**
-- `npm run dev` — start Vite.
-- `npm run build` — create a production build.
-- `npm run lint` — run ESLint.
-- `npm run preview` — preview the production build.
-
-The backend `npm test` command runs the built-in Node.js test runner against dedicated `tests/*.test.js` files. The latest verified CI run completed **20/20 backend tests** with no failures, and the frontend lint and production build both passed ([GitHub Actions run](https://github.com/Neemasree/E-Commerce-Website/actions/runs/45129093694)). Unit tests cover JWT/admin middleware, product/order schema validation, checkout pricing and inventory updates, and cancellation stock restoration with isolated mocks. The MongoDB integration suite additionally exercises registration/login, admin-only product CRUD, checkout and inventory transactions, customer order isolation, cancellation/restocking, admin order listing, fulfillment transitions, and JSON error responses. To run it locally, set `MONGO_INTEGRATION_URI` to a MongoDB replica-set connection string before running `npm test`; without it, that integration test is skipped. In CI, a disposable MongoDB 7 replica set is started automatically so transaction-backed integration tests run against a real database. Browser-level end-to-end tests against a deployed frontend and production MongoDB are still outstanding.
-
-## Security and known limitations
-
-- Configure `JWT_SECRET` with a strong random value of at least 32 characters. The backend refuses to start without it.
-- Browser requests are restricted by the `CORS_ORIGINS` allowlist. Configure the exact frontend origin for deployment. API responses disable caching, the Express fingerprint header is disabled, and baseline content-type, frame, referrer, and permissions headers are set.
-- Registration normalizes email addresses, validates input, hashes passwords with bcrypt, and issues 12-hour JWTs. Registration requires passwords between 8 and 128 characters.
-- Registration and login are throttled to 10 attempts per 15 minutes per IP and route in each API process. Multi-instance deployments should replace this in-memory guard with a shared rate-limit store.
-- Hard-coded default admin/demo account creation, automatic sample seeding at server startup, and the arbitrary-URL image proxy have been removed.
-- The product mutation endpoints require authentication and an admin role.
-- `.env`, environment-specific files, dependencies, logs, and build output are excluded by `.gitignore`.
-- Removing a file from the latest commit does not erase it from historical Git commits. Rotate any credentials that may have been exposed in prior history.
-- Installed `node_modules` folders have been removed from the current tracked tree. Git history may still contain older copies; rewrite history only if you deliberately choose to clean old commits.
-- Order creation calculates prices on the server and wraps stock decrements plus order persistence in a MongoDB transaction. Cancellation restores inventory in a transaction as well. Transactions require a MongoDB deployment that supports them (such as a replica set); verify this against your target environment.
-- Real card/UPI processing requires a verified payment-provider integration. Current payment method labels are not proof that payments are processed.
-- CI prints dependency audit findings for both backend and frontend. Review these reports and update vulnerable dependencies before production deployment.
-- Deployment URLs, screenshots, and license information should be added only after they have been verified.
-
-## Deployment (Render)
-
-A starter Render Blueprint is included in `render.yaml` for a Node API and a static Vite frontend.
-
-1. Push the repository to GitHub and create a new Blueprint in Render using this repository.
-2. Create a MongoDB Atlas database (or another MongoDB replica-set deployment) and provide its connection string as the API service's `MONGO_URI`. The database must support transactions because checkout and cancellation use MongoDB sessions.
-3. Keep the generated `JWT_SECRET` private. Render generates a value for this environment variable in the Blueprint.
-4. Confirm the frontend URL and backend URL shown by Render match the `CORS_ORIGINS` and `VITE_API_BASE_URL` values in `render.yaml`. If Render assigns different hostnames, update those values in the Render dashboard and redeploy.
-5. Deploy the backend and verify `https://<your-api-host>/health` returns HTTP 200 with `{"status":"ok","database":"connected"}`.
-6. Open the frontend URL and verify registration, login, product browsing, COD checkout, order history, cancellation, and admin fulfillment using a separately provisioned admin account.
-
-The Blueprint is configuration, not proof of a live deployment. No production URL, MongoDB connection, admin credentials, or payment-provider account is committed. Card and UPI processing are not integrated; checkout currently accepts Cash on Delivery only.
-
-## Project documentation
-
-- [Verified feature inventory](FEATURES.md)
-- [Local setup and launch guide](FINAL_SETUP.md)
-- [Manual acceptance checklist](TESTING_CHECKLIST.md)
-- [Remaining production work](TODO.md)
-
-## License
-
-No license has been verified for this repository yet. Add a license file if you intend to publish reuse permissions.
-
-## Author
-
-**Neema Sree** — [GitHub](https://github.com/Neemasree)
+**Neema Sree** · [GitHub profile](https://github.com/Neemasree)
