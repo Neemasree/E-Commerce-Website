@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { CartContext } from "../context/CartContext";
+import { getCartQuantityLimit } from "../context/cartQuantity";
 
 const ProductCard = ({ product }) => {
   const { addToCart, getItemQuantity } = useContext(CartContext);
@@ -20,7 +21,7 @@ const ProductCard = ({ product }) => {
   };
 
   const quantityInCart = getItemQuantity(product._id);
-  const maxInCart = Number.isInteger(product.stock) && quantityInCart >= product.stock;
+  const maxInCart = quantityInCart >= getCartQuantityLimit(product.stock);
 
   const hasOffer = product.offerPrice != null && product.offerPrice < product.price;
   const discountPercentage = hasOffer && product.price > 0
