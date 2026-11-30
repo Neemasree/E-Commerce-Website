@@ -112,8 +112,7 @@ export const login = async (email, password) => {
     const response = await api.post("/auth/login", { email, password });
     return response.data;
   } catch (error) {
-    console.error("Error logging in:", error);
-    throw error.response?.data || error;
+    throw new Error(error.response?.data?.message || "Unable to log in. Please try again.");
   }
 };
 
@@ -126,20 +125,14 @@ export const register = async (name, email, password) => {
     });
     return response.data;
   } catch (error) {
-    console.error("Error registering:", error);
-    throw error.response?.data || error;
+    throw new Error(error.response?.data?.message || "Unable to register. Please try again.");
   }
 };
 
 // Orders API
 export const createOrder = async (orderData) => {
-  try {
-    const response = await api.post("/orders", orderData);
-    return response.data;
-  } catch (error) {
-    console.error("Error creating order:", error);
-    throw error;
-  }
+  const response = await api.post("/orders", orderData);
+  return response.data;
 };
 
 export const getOrders = async () => {

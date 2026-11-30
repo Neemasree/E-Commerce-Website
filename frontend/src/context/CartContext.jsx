@@ -1,9 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useEffect } from "react";
+import { getCartQuantityLimit, MAX_ORDER_QUANTITY } from "./cartQuantity";
 
 export const CartContext = createContext(null);
-
-const MAX_ORDER_QUANTITY = 99;
 
 export const CartProvider = ({ children }) => {
   // ✅ Lazy initialization (NO useEffect setState)
@@ -32,7 +31,7 @@ export const CartProvider = ({ children }) => {
 
   const addToCart = (product, requestedQuantity = 1) => {
     setCartItems((prev) => {
-      const stockLimit = Math.min(Number.isInteger(product.stock) ? Math.max(0, product.stock) : MAX_ORDER_QUANTITY, MAX_ORDER_QUANTITY);
+      const stockLimit = getCartQuantityLimit(product.stock);
       const quantityToAdd = Number.isInteger(requestedQuantity) ? Math.max(1, requestedQuantity) : 1;
       if (stockLimit === 0) return prev;
 
@@ -63,7 +62,7 @@ export const CartProvider = ({ children }) => {
     setCartItems((prev) =>
       prev.map((item) => {
         if (item._id !== productId) return item;
-        const stockLimit = Math.min(Number.isInteger(item.stock) ? Math.max(0, item.stock) : MAX_ORDER_QUANTITY, MAX_ORDER_QUANTITY);
+        const stockLimit = getCartQuantityLimit(item.stock);
         const nextQuantity = stockLimit <= 0
           ? Math.min(qty, item.quantity)
           : Math.min(qty, stockLimit);

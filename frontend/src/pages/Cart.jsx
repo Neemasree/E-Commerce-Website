@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CartContext } from '../context/CartContext';
+import { getCartQuantityLimit } from '../context/cartQuantity';
 import { AuthContext } from '../context/AuthContext';
 
 const Cart = () => {
@@ -120,7 +121,7 @@ const Cart = () => {
                     <button 
                       onClick={() => handleQuantityChange(item._id, item.quantity + 1)}
                       className="quantity-btn"
-                      disabled={isUpdating[item._id] || item.quantity >= Math.min(Number.isInteger(item.stock) ? Math.max(0, item.stock) : 99, 99)}
+                      disabled={isUpdating[item._id] || item.quantity >= getCartQuantityLimit(item.stock)}
                       aria-label={`Increase quantity of ${item.name}`}
                     >
                       +

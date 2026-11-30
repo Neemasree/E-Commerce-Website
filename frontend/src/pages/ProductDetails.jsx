@@ -2,6 +2,7 @@ import { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getProductById } from '../services/api';
 import { CartContext } from '../context/CartContext';
+import { getCartQuantityLimit } from '../context/cartQuantity';
 import { AuthContext } from '../context/AuthContext';
 
 const ProductDetails = () => {
@@ -15,7 +16,7 @@ const ProductDetails = () => {
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
-  const [showToast, setShowToast] = useState(false);
+  const [addedQuantity, setAddedQuantity] = useState(0);
 
   const getImageUrl = (imageUrl) =>
     imageUrl || '/placeholder-product.svg';
@@ -50,8 +51,9 @@ const ProductDetails = () => {
     addToCart(product, quantityToAdd);
 
     setIsAdding(false);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
+    setQuantity(1);
+    setAddedQuantity(quantityToAdd);
+    setTimeout(() => setAddedQuantity(0), 3000);
   };
 
   const incrementQuantity = () => {
@@ -91,9 +93,7 @@ const ProductDetails = () => {
   }
 
   const cartQuantity = getItemQuantity(product._id);
-  const availableToAdd = Number.isInteger(product.stock)
-    ? Math.max(0, product.stock - cartQuantity)
-    : 99;
+  const availableToAdd = Math.max(0, getCartQuantityLimit(product.stock) - cartQuantity);
 
   const hasOffer = product.offerPrice != null && product.offerPrice < product.price;
   const discountPercentage = hasOffer && product.price > 0
@@ -265,9 +265,9 @@ const ProductDetails = () => {
         </div>
       </div>
 
-      {showToast && (
+      {addedQuantity > 0 && (
         <div className="toast success">
-          ✅ {quantity} x {product.name} added to cart!
+          ✅ {addedQuantity} x {product.name} added to cart!
         </div>
       )}
 
