@@ -4,7 +4,7 @@
 
 FreshMart is a MERN portfolio project. Shop a searchable catalog, review delivery details before placing a Cash on Delivery order, and follow the order through fulfillment. Administrators can manage products and move orders from pending to delivered.
 
-[Try it locally](#run-locally) · [Explore the checkout design](#how-checkout-works) · [See the test coverage](#verification)
+[Try it locally](#run-locally) · [High-level design](#high-level-design) · [Low-level design](#low-level-design) · [Test coverage](#verification)
 
 ## Storefront preview
 
@@ -24,7 +24,26 @@ Screenshots from the local storefront, which displays the FreshCart brand, with 
 
 **Stack** · React, Vite, React Router, Axios, Node.js, Express, MongoDB, Mongoose, bcryptjs, JWT, GitHub Actions.
 
-## How checkout works
+## High-level design
+
+```mermaid
+flowchart LR
+    Shopper[Shopper] --> Web[React and Vite storefront]
+    Admin[Administrator] --> Web
+    Web -->|HTTPS REST requests and bearer tokens| API[Express API]
+    API --> Accounts[Account routes]
+    API --> Catalog[Catalog routes]
+    API --> Orders[Order and fulfillment routes]
+    Accounts --> Data[(MongoDB replica set)]
+    Catalog --> Data
+    Orders --> Data
+```
+
+The React app renders both the storefront and admin screens. Express verifies JWTs on protected routes and checks the administrator role for catalog mutations and fulfillment. MongoDB stores users, products, and orders. Checkout and cancellation use replica-set transactions to keep orders and inventory in sync. The local setup uses HTTP. Deployments should use HTTPS.
+
+## Low-level design
+
+### How checkout works
 
 ```mermaid
 sequenceDiagram
@@ -35,15 +54,75 @@ sequenceDiagram
     Shopper->>UI: Enter delivery details and review order
     Shopper->>UI: Place Cash on Delivery order
     UI->>API: POST /api/orders with bearer token
+    API->>API: Verify token and validate delivery and items
     API->>DB: Read current prices and stock
     API->>API: Calculate subtotal, delivery fee, and total
     API->>DB: In one transaction, decrement stock and save the order
-    API-->>UI: Return the order confirmation
+    alt Transaction commits
+        API-->>UI: 201 Created with order confirmation
+    else Stock is no longer available
+        API-->>UI: 409 Conflict with stock message
+    end
 ```
 
 - **Pricing and stock.** The API calculates the final total from current catalog prices. Its stock update checks availability before decrementing quantities. A failed inventory update or order write rolls back the transaction. Cancelling a pending order restores inventory in a transaction.
 - **Order history.** Each order stores delivery details and a snapshot of item names, prices, and images so historical orders remain readable after catalog edits.
 - **Authentication.** Express hashes passwords with bcrypt at cost 12 and issues 12-hour JWTs. React stores the token in browser storage and Axios attaches it as a bearer token. Express verifies the signature and checks roles on admin routes. Customer order queries and cancellations are scoped to the signed-in user's ID. Logout clears the browser session. [Auth routes](backend/server.js) · [Authorization middleware](backend/middleware/auth.js) · [Order routes](backend/routes/orderRoutes.js)
+
+### Order lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Checkout succeeds
+    Pending --> Confirmed: Admin confirms
+    Confirmed --> Shipped: Admin ships
+    Shipped --> Delivered: Admin completes delivery
+    Pending --> Cancelled: Customer cancels and stock is restored
+    Cancelled --> [*]
+    Delivered --> [*]
+```
+
+### MongoDB data model
+
+```mermaid
+erDiagram
+    USER ||--o{ ORDER : places
+    ORDER ||--|{ ORDER_ITEM : embeds
+    PRODUCT o|--o{ ORDER_ITEM : references
+    USER {
+        ObjectId _id PK
+        string name
+        string email UK
+        string password "bcrypt hash"
+        string role
+    }
+    PRODUCT {
+        ObjectId _id PK
+        string name
+        string category
+        number price
+        number offerPrice
+        number stock
+        string image
+    }
+    ORDER {
+        ObjectId _id PK
+        ObjectId user FK
+        number total
+        string status
+        string paymentMethod
+        object address "embedded delivery details"
+    }
+    ORDER_ITEM {
+        ObjectId product FK "optional catalog reference"
+        string name "snapshot"
+        number price "unit price snapshot"
+        number quantity
+        string image "snapshot"
+    }
+```
+
+Order items are embedded in the order document. The product reference lets the app look up current catalog information, while the stored snapshot keeps past orders readable after a product changes or is deleted. [Mongoose models](backend/models)
 
 ## Run locally
 
